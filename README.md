@@ -2,6 +2,9 @@
 
 **简体中文** | [English](./README.en.md)
 
+> **本仓库是个人构建分支（基于官方 tag `1.3.1`），不是官方发布版本。**
+> 在官方原版基础上：修复 Windows 深链尾斜杠导致「点扩展无反应」的 bug、新增「设置 → 下载设置 → 自动开始下载」开关、附带一个可手动触发的 Windows 云端构建工作流。完整对比见 [PATCH-NOTES.md](./PATCH-NOTES.md)。
+
 <p align="center">
   <img src="./src-tauri/icons/icon.png" alt="M3U8 Quicker icon" width="96" />
 </p>
@@ -26,6 +29,21 @@
 应用中包含可选的**浏览器扩展（Chrome/Firefox/Edge）**：自动扫描网页中的视频，一键快速新建下载/直播任务并预填信息。
 
 ![demo.gif](./doc/img/demo.gif)
+
+## 本仓库改动（相对官方 1.3.1）
+
+| 文件 | 变更 | 作用 |
+| --- | --- | --- |
+| `src/App.tsx` | +39 / −7 | 深链 action 统一去尾斜杠（修 Windows 丢深链）；新增"自动开始下载"状态，并用 ref 供深链闭包读取最新值 |
+| `src/components/NewDownloadModal.tsx` | +16 / −1 | 新增 `autoSubmit` 属性：弹窗打开 600 ms 后自动提交，`resetKey` 去重保证只提交一次 |
+| `src/components/SettingsModal.tsx` | +17 | 「下载设置」页顶部新增「自动开始下载」开关 |
+| `src/types/settings.ts` | +20 | 开关的读写（localStorage `m3u8quicker.autoStartDownload`，默认开启） |
+| `src/i18n/locales/en.json`、`zh-CN.json` | 各 +3 | 新增 3 条文案；`t()` 为强类型，缺 key 会编译失败 |
+| `.github/workflows/build-windows.yml` | +56（新增） | `workflow_dispatch` 手动构建 Windows 裸 exe 并上传 artifact |
+
+**行为差异**：浏览器扩展点下载时，官方原版在 Windows 上会因尾斜杠被静默丢弃（唤起应用但无反应）；本分支正常识别，并在开关开启时自动建任务、开始下载。开关关闭则回到官方行为（弹窗预填 + 手动点「开始下载」）；默认开启，关闭后重启仍生效。仅影响单任务深链，批量下载 / 直播录制 / 预览行为不变。
+
+详细根因、代码对照、实测数据（GitHub Actions run `47529113971`，66,978,180 字节 HLS 流约 23 秒下载完成）与升级回滚步骤见 **[PATCH-NOTES.md](./PATCH-NOTES.md)**。
 
 ## 功能特性
 
@@ -57,9 +75,9 @@
 
 | 系统 | 文件 | 说明 |
 | :--- | :--- | :--- |
-| <img src="./doc/img/icons/windows.svg" width="18" height="18" alt="Windows" /> **Windows** | **x64**：[安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_windows_x64_setup.exe) \| [免安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_windows_x64.zip)<br>**x86**：[安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_windows_x86_setup.exe) \| [免安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_windows_x86.zip) | 大多数电脑选 x64<br>32 位系统选 x86 |
-| <img src="./doc/img/icons/macos.svg" width="18" height="18" alt="MacOS" /> **MacOS** | **Apple Silicon**：[安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_macos_aarch64.dmg) \| [应用包压缩](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_macos_aarch64.app.tar.gz)<br>**Intel**：[安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_macos_x64.dmg) \| [应用包压缩](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_macos_x64.app.tar.gz) | M芯片选 Apple Silicon<br>Intel 芯片选 Intel |
-| <img src="./doc/img/icons/linux.svg" width="18" height="18" alt="Linux" /> **Linux** | **安装包**：[deb](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_linux_amd64.deb) \| [rpm](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_linux_x86_64.rpm)<br>**免安装**：[AppImage](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.0_linux_amd64.AppImage) | Ubuntu/Debian/Linux Mint选deb<br>Fedora/RHEL/CentOS/openSUSE选rpm |
+| <img src="./doc/img/icons/windows.svg" width="18" height="18" alt="Windows" /> **Windows** | **x64**：[安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_windows_x64_setup.exe) \| [免安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_windows_x64.zip)<br>**x86**：[安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_windows_x86_setup.exe) \| [免安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_windows_x86.zip) | 大多数电脑选 x64<br>32 位系统选 x86 |
+| <img src="./doc/img/icons/macos.svg" width="18" height="18" alt="MacOS" /> **MacOS** | **Apple Silicon**：[安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_macos_aarch64.dmg) \| [应用包压缩](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_macos_aarch64.app.tar.gz)<br>**Intel**：[安装包](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_macos_x64.dmg) \| [应用包压缩](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_macos_x64.app.tar.gz) | M芯片选 Apple Silicon<br>Intel 芯片选 Intel |
+| <img src="./doc/img/icons/linux.svg" width="18" height="18" alt="Linux" /> **Linux** | **安装包**：[deb](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_linux_amd64.deb) \| [rpm](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_linux_x86_64.rpm)<br>**免安装**：[AppImage](https://github.com/Liubsyy/M3U8Quicker/releases/latest/download/M3U8.Quicker_1.3.1_linux_amd64.AppImage) | Ubuntu/Debian/Linux Mint选deb<br>Fedora/RHEL/CentOS/openSUSE选rpm |
 
 MacOS 首次安装时如果遇到“无法打开”或“应用已损坏”之类的权限提示，可按下面方式处理：
 
