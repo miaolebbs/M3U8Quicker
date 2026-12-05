@@ -168,7 +168,7 @@ export function writeAutoStartDownloadSetting(value: boolean): void {
 **补丁文件**：`patches/m3u8quicker-1.3.1-src.patch`
 
 - 由 `1.3.1 → patched-1.3.1` 的 diff 生成，只包含 `src/` 下 6 个文件（App、NewDownloadModal、SettingsModal、types/settings、en.json、zh-CN.json），排除 README、文档与工作流；
-- 12,538 字节，LF 行尾，可用 `git apply -p1` 直接套到官方 1.3.1 源码上。
+- 12,830 字节，LF 行尾，可用 `git apply -p1` 直接套到官方 1.3.1 源码上。
 
 **工作流**：`.github/workflows/build-from-tag.yml`（与 `build-windows.yml` 并存，后者用于直接构建分支）
 
@@ -181,7 +181,7 @@ export function writeAutoStartDownloadSetting(value: boolean): void {
 
 步骤：checkout 本仓库取补丁 → 下载 `codeload` 上游 tag 源码包 → `git init` 建立基线 commit → 归一化并 `git apply` → `npm ci` → `npm run build` → `tauri build --no-bundle` → 上传 `m3u8quicker-exe-<tag>` artifact。
 
-**关键坑（已内置处理）**：Windows 上 `actions/checkout` 会把文本文件（含 `.patch`）转成 CRLF，补丁从 12,538 字节变成 12,826 字节，`git apply` 的上下文随之失配。工作流里先把补丁归一化为 LF 再应用，否则会报 `patch does not apply`。
+**关键坑（已内置处理）**：Windows 上 `actions/checkout` 会把文本文件（含 `.patch`）转成 CRLF，补丁从 12,830 字节变成 13,118 字节，`git apply` 的上下文随之失配。工作流里先把补丁归一化为 LF 再应用，否则会报 `patch does not apply`。
 
 **验证记录**：run `47540028044`（`upstream_ref=1.3.1`）构建成功，产物 6,738,432 字节；替换后可观察到「下载设置 → 自动开始下载」开关默认开启，深链自动建任务并下载完成（788,493 字节）。
 
