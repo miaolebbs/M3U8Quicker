@@ -135,6 +135,8 @@ interface SettingsModalProps {
   onZoomChange: Dispatch<SetStateAction<number>>;
   onHistoryPageSizeChange?: (pageSize: number) => void;
   onUpdateAvailabilityChange?: (available: boolean) => void;
+  autoStartDownload?: boolean;
+  onAutoStartDownloadChange?: (value: boolean) => void;
 }
 
 function SectionTitle({ children }: { children: ReactNode }) {
@@ -200,6 +202,8 @@ export function SettingsModal({
   onZoomChange,
   onHistoryPageSizeChange,
   onUpdateAvailabilityChange,
+  autoStartDownload = true,
+  onAutoStartDownloadChange,
 }: SettingsModalProps) {
   useTranslation();
   const [savingLanguage, setSavingLanguage] = useState(false);
@@ -986,6 +990,19 @@ export function SettingsModal({
       label: t("downloadSettings"),
       children: (
         <Space direction="vertical" size={18} style={{ width: "100%" }}>
+          <Space direction="vertical" size={8} style={{ width: "100%" }}>
+            <SectionTitle>{t("autoStartDownload")}</SectionTitle>
+            <Space style={{ width: "100%", justifyContent: "space-between" }}>
+              <Typography.Text>{t("enableAutoStartDownload")}</Typography.Text>
+              <Switch
+                checked={autoStartDownload}
+                onChange={(checked) => onAutoStartDownloadChange?.(checked)}
+              />
+            </Space>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              {t("autoStartDownloadDescription")}
+            </Typography.Text>
+          </Space>
           <Space direction="vertical" size={8} style={{ width: "100%" }}>
             <SectionTitle>{t("defaultDownloadFolder")}</SectionTitle>
             <Space.Compact style={{ width: "calc(100% - 24px)" }}>
