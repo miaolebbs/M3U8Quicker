@@ -1,0 +1,288 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 14e8fe1..e4c2220 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -1,5 +1,5 @@
+ import { t, useTranslation } from "./i18n";
+-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
++import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+ import {
+   Button,
+   Layout,
+@@ -71,7 +71,9 @@ import {
+   DEFAULT_HISTORY_PAGE_SIZE,
+   DEFAULT_ZOOM,
+   normalizeZoom,
++  readAutoStartDownloadSetting,
+   UPDATE_NOTIFICATIONS_STORAGE_KEY,
++  writeAutoStartDownloadSetting,
+   ZOOM_STEP,
+ } from "./types/settings";
+ 
+@@ -149,6 +151,7 @@ function App({
+   const [activeTool, setActiveTool] = useState<ToolAction | null>(null);
+   const [toolInputPath, setToolInputPath] = useState<string | undefined>();
+   const [downloadDraft, setDownloadDraft] = useState<DownloadDraft | null>(null);
++  const [autoSubmitDownload, setAutoSubmitDownload] = useState(false);
+   const [batchDownloadDraft, setBatchDownloadDraft] = useState<BatchDownloadDraft | null>(null);
+   const [liveRecordDraft, setLiveRecordDraft] = useState<{
+     url: string;
+@@ -166,6 +169,17 @@ function App({
+   const showUpdateDot = updateNotificationsEnabled && updateAvailable;
+   const [proxyEnabled, setProxyEnabled] = useState(false);
+   const [historyPageSize, setHistoryPageSize] = useState(DEFAULT_HISTORY_PAGE_SIZE);
++  // 浏览器扩展触发的深链是否直接开始下载（可在 设置 → 下载设置 里关闭）
++  const [autoStartDownload, setAutoStartDownload] = useState<boolean>(() =>
++    readAutoStartDownloadSetting()
++  );
++  // 深链监听 effect 的依赖为空数组，闭包会捕获初始值，因此用 ref 读取最新开关状态
++  const autoStartDownloadRef = useRef(autoStartDownload);
++  autoStartDownloadRef.current = autoStartDownload;
++  const handleAutoStartDownloadChange = (value: boolean) => {
++    setAutoStartDownload(value);
++    writeAutoStartDownloadSetting(value);
++  };
+   const [chromiumInstallGuide, setChromiumInstallGuide] =
+     useState<ChromiumInstallGuideState | null>(null);
+   const [firefoxInstallGuide, setFirefoxInstallGuide] =
+@@ -308,6 +322,7 @@ function App({
+           ...singleDraft,
+           nonce: Date.now(),
+         });
++        setAutoSubmitDownload(autoStartDownloadRef.current);
+         setModalOpen(true);
+         return;
+       }
+@@ -1008,7 +1023,11 @@ function App({
+         initialFileType={downloadDraft?.fileType}
+         initialFilename={downloadDraft?.filename}
+         resetKey={downloadDraft?.nonce ?? 0}
+-        onClose={() => setModalOpen(false)}
++        autoSubmit={autoSubmitDownload}
++        onClose={() => {
++          setAutoSubmitDownload(false);
++          setModalOpen(false);
++        }}
+         onOpenFfmpegSettings={() => {
+           setSettingsInitialTab("ffmpeg");
+           setSettingsOpen(true);
+@@ -1021,6 +1040,7 @@ function App({
+         }}
+         onSubmit={async (params) => {
+           await addDownload(params);
++          setAutoSubmitDownload(false);
+           setModalOpen(false);
+         }}
+       />
+@@ -1033,6 +1053,8 @@ function App({
+         updateNotificationsEnabled={updateNotificationsEnabled}
+         onUpdateNotificationsChange={setUpdateNotificationsEnabled}
+         historyPageSize={historyPageSize}
++        autoStartDownload={autoStartDownload}
++        onAutoStartDownloadChange={handleAutoStartDownloadChange}
+         onClose={() => {
+           setSettingsOpen(false);
+           setSettingsInitialTab("general");
+@@ -1629,7 +1651,9 @@ function ensureDeepLinkInit(): Promise<void> {
+ function parseDownloadDraft(deepLink: string): Omit<DownloadDraft, "nonce"> | null {
+   try {
+     const parsed = new URL(deepLink);
+-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
++    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
++      .toLowerCase()
++      .replace(/\/+$/, "");
+     if (action !== "new-task") {
+       return null;
+     }
+@@ -1656,7 +1680,9 @@ function parseNewLiveRecordDraft(
+ ): { url: string; extraHeaders?: string; filename?: string } | null {
+   try {
+     const parsed = new URL(deepLink);
+-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
++    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
++      .toLowerCase()
++      .replace(/\/+$/, "");
+     if (action !== "new-live-record") {
+       return null;
+     }
+@@ -1681,7 +1707,9 @@ function parsePreviewDraft(
+ ): { url: string; extraHeaders?: string; title?: string } | null {
+   try {
+     const parsed = new URL(deepLink);
+-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
++    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
++      .toLowerCase()
++      .replace(/\/+$/, "");
+     if (action !== "preview") {
+       return null;
+     }
+@@ -1869,7 +1897,9 @@ function formatPreviewError(error: unknown): string {
+ function parseBatchTransferLink(deepLink: string): { id: string; secret: string } | null {
+   try {
+     const parsed = new URL(deepLink);
+-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
++    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
++      .toLowerCase()
++      .replace(/\/+$/, "");
+     if (parsed.protocol !== "m3u8quicker:" || action !== "batch-transfer") return null;
+     const id = parsed.searchParams.get("id") || "";
+     const secret = parsed.searchParams.get("secret") || "";
+@@ -1884,7 +1914,9 @@ function parseBatchDownloadDraft(
+ ): Omit<BatchDownloadDraft, "nonce"> | null {
+   try {
+     const parsed = new URL(deepLink);
+-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
++    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
++      .toLowerCase()
++      .replace(/\/+$/, "");
+     if (action !== "batch-download") {
+       return null;
+     }
+diff --git a/src/components/NewDownloadModal.tsx b/src/components/NewDownloadModal.tsx
+index d359ed2..716b525 100644
+--- a/src/components/NewDownloadModal.tsx
++++ b/src/components/NewDownloadModal.tsx
+@@ -1,5 +1,5 @@
+ import { t, useTranslation } from "../i18n";
+-import { useState, useEffect } from "react";
++import { useState, useEffect, useRef } from "react";
+ import { Modal, Form, Input, Button, Space, Radio, Switch, Typography, message } from "antd";
+ import { FolderOpenOutlined, PictureOutlined } from "@ant-design/icons";
+ import { open } from "@tauri-apps/plugin-dialog";
+@@ -35,6 +35,7 @@ interface NewDownloadModalProps {
+   initialFileType?: FileType;
+   initialFilename?: string;
+   resetKey?: number;
++  autoSubmit?: boolean;
+   onClose: () => void;
+   onOpenFfmpegSettings: () => void;
+   onSwitchToLiveRecord: (draft: {
+@@ -53,6 +54,7 @@ export function NewDownloadModal({
+   initialFileType,
+   initialFilename,
+   resetKey,
++  autoSubmit,
+   onClose,
+   onOpenFfmpegSettings,
+   onSwitchToLiveRecord,
+@@ -281,6 +283,19 @@ export function NewDownloadModal({
+     }
+   };
+ 
++  const autoSubmitKeyRef = useRef<number | null>(null);
++  useEffect(() => {
++    if (!isOpen || !autoSubmit) return;
++    const key = resetKey ?? 0;
++    if (autoSubmitKeyRef.current === key) return;
++    autoSubmitKeyRef.current = key;
++    const timer = setTimeout(() => {
++      void handleSubmit();
++    }, 600);
++    return () => clearTimeout(timer);
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [autoSubmit, isOpen, resetKey]);
++
+   const handleConfirmTrackSelection = async () => {
+     if (!pendingHlsParams || !hlsInspection) {
+       return;
+diff --git a/src/components/SettingsModal.tsx b/src/components/SettingsModal.tsx
+index 7d97e35..b6ba8e8 100644
+--- a/src/components/SettingsModal.tsx
++++ b/src/components/SettingsModal.tsx
+@@ -135,6 +135,8 @@ interface SettingsModalProps {
+   onZoomChange: Dispatch<SetStateAction<number>>;
+   onHistoryPageSizeChange?: (pageSize: number) => void;
+   onUpdateAvailabilityChange?: (available: boolean) => void;
++  autoStartDownload?: boolean;
++  onAutoStartDownloadChange?: (value: boolean) => void;
+ }
+ 
+ function SectionTitle({ children }: { children: ReactNode }) {
+@@ -200,6 +202,8 @@ export function SettingsModal({
+   onZoomChange,
+   onHistoryPageSizeChange,
+   onUpdateAvailabilityChange,
++  autoStartDownload = true,
++  onAutoStartDownloadChange,
+ }: SettingsModalProps) {
+   useTranslation();
+   const [savingLanguage, setSavingLanguage] = useState(false);
+@@ -986,6 +990,19 @@ export function SettingsModal({
+       label: t("downloadSettings"),
+       children: (
+         <Space direction="vertical" size={18} style={{ width: "100%" }}>
++          <Space direction="vertical" size={8} style={{ width: "100%" }}>
++            <SectionTitle>{t("autoStartDownload")}</SectionTitle>
++            <Space style={{ width: "100%", justifyContent: "space-between" }}>
++              <Typography.Text>{t("enableAutoStartDownload")}</Typography.Text>
++              <Switch
++                checked={autoStartDownload}
++                onChange={(checked) => onAutoStartDownloadChange?.(checked)}
++              />
++            </Space>
++            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
++              {t("autoStartDownloadDescription")}
++            </Typography.Text>
++          </Space>
+           <Space direction="vertical" size={8} style={{ width: "100%" }}>
+             <SectionTitle>{t("defaultDownloadFolder")}</SectionTitle>
+             <Space.Compact style={{ width: "calc(100% - 24px)" }}>
+diff --git a/src/i18n/locales/en.json b/src/i18n/locales/en.json
+index d25f640..2468ffd 100644
+--- a/src/i18n/locales/en.json
++++ b/src/i18n/locales/en.json
+@@ -338,6 +338,9 @@
+   "leaveBlankToUseTheDefaultUserAgent": "Leave blank to use the default User-Agent",
+   "aUserAgentInANewTaskSAdditionalHeaders": "A User-Agent in a new task's additional headers takes priority over this default.",
+   "downloadSettings": "Download settings",
++  "autoStartDownload": "Auto-start download",
++  "enableAutoStartDownload": "Start downloading right away for links opened from the browser extension",
++  "autoStartDownloadDescription": "Only affects links opened from the browser extension. When off, the new download dialog opens prefilled and waits for you to click Start download.",
+   "defaultDownloadFolder": "Default download folder",
+   "notConfigured": "Not configured",
+   "concurrentDownloads": "Concurrent downloads",
+diff --git a/src/i18n/locales/zh-CN.json b/src/i18n/locales/zh-CN.json
+index 700242b..b3b0f87 100644
+--- a/src/i18n/locales/zh-CN.json
++++ b/src/i18n/locales/zh-CN.json
+@@ -338,6 +338,9 @@
+   "leaveBlankToUseTheDefaultUserAgent": "留空则使用默认 User-Agent",
+   "aUserAgentInANewTaskSAdditionalHeaders": "新建任务时若在「附加 Header」中填写 User-Agent，将优先生效并覆盖此默认值。",
+   "downloadSettings": "下载设置",
++  "autoStartDownload": "自动开始下载",
++  "enableAutoStartDownload": "从浏览器扩展打开链接后立即开始下载",
++  "autoStartDownloadDescription": "仅影响浏览器扩展打开的链接。关闭后，新建下载窗口只预填信息，需要手动点击「开始下载」。",
+   "defaultDownloadFolder": "默认下载目录",
+   "notConfigured": "尚未设置",
+   "concurrentDownloads": "下载并发数量",
+diff --git a/src/types/settings.ts b/src/types/settings.ts
+index a205acf..5f8539d 100644
+--- a/src/types/settings.ts
++++ b/src/types/settings.ts
+@@ -12,6 +12,26 @@ export const MIN_ZOOM = 0.5; // 50%
+ export const MAX_ZOOM = 2; // 200%
+ export const ZOOM_STEP = 0.1;
+ 
++// 浏览器扩展触发深链时是否自动开始下载（默认开启，保持原有行为）
++export const AUTO_START_DOWNLOAD_STORAGE_KEY = "m3u8quicker.autoStartDownload";
++
++export function readAutoStartDownloadSetting(): boolean {
++  try {
++    const raw = localStorage.getItem(AUTO_START_DOWNLOAD_STORAGE_KEY);
++    return raw === null ? true : raw !== "false";
++  } catch {
++    return true;
++  }
++}
++
++export function writeAutoStartDownloadSetting(value: boolean): void {
++  try {
++    localStorage.setItem(AUTO_START_DOWNLOAD_STORAGE_KEY, value ? "true" : "false");
++  } catch {
++    // 存储不可用时忽略，本次会话内的内存状态仍然生效
++  }
++}
++
+ export function normalizeZoom(value: number): number {
+   if (!Number.isFinite(value)) return DEFAULT_ZOOM;
+   const rounded = Math.round(value * 100) / 100; // 消除浮点累积误差
