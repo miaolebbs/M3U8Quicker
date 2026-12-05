@@ -1,0 +1,98 @@
+name: build-from-tag
+
+on:
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: "要编译的上游 tag / ref，例如 1.3.1、1.3.2"
+        required: true
+        default: "1.3.1"
+      patch_path:
+        description: "本仓库中的补丁文件路径"
+        required: true
+        default: "patches/m3u8quicker-1.3.1-src.patch"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout (补丁仓库)
+        uses: actions/checkout@v4
+
+      - name: 下载上游源码并打补丁
+        shell: pwsh
+        run: |
+          $ref = "${{ inputs.upstream_ref }}"
+          $patchFile = Join-Path $env:GITHUB_WORKSPACE "${{ inputs.patch_path }}"
+          if (-not (Test-Path -LiteralPath $patchFile)) { throw "patch not found: $patchFile" }
+          $src = Join-Path $env:RUNNER_TEMP "upstream-src"
+          New-Item -ItemType Directory -Force -Path $src | Out-Null
+          $zip = Join-Path $env:RUNNER_TEMP "upstream.zip"
+          $url = "https://codeload.github.com/Liubsyy/M3U8Quicker/zip/refs/tags/$ref"
+          Write-Host "downloading $url"
+          Invoke-WebRequest -Uri $url -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP -Force
+          $inner = (Get-ChildItem $env:RUNNER_TEMP -Directory | Where-Object { $_.Name -like "M3U8Quicker-*" } | Select-Object -First 1).FullName
+          if (-not $inner) { throw "extracted source dir not found" }
+          Get-ChildItem -LiteralPath $inner -Force | Move-Item -Destination $src -Force
+          Get-Item -LiteralPath $patchFile | Select-Object Name, Length | Format-Table -AutoSize
+          Push-Location $src
+          git init -q
+          git config user.email "ci@local"
+          git config user.name "ci"
+          git add -A
+          git commit -qm "upstream $ref"
+          git apply --verbose --whitespace=nowarn $patchFile
+          if ($LASTEXITCODE -ne 0) { Pop-Location; throw "git apply failed" }
+          Write-Host "---- patch applied, diff stat ----"
+          git --no-pager diff --stat
+          Pop-Location
+          "SOURCE_DIR=$src" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: cargo-${{ runner.os }}-tag-${{ inputs.upstream_ref }}
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: Install frontend dependencies
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: npm run build
+
+      - name: Build Tauri app (no bundle)
+        working-directory: ${{ env.SOURCE_DIR }}
+        run: npx tauri build --no-bundle --config src-tauri/tauri.windows.conf.json
+
+      - name: Collect exe
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-out | Out-Null
+          $exe = Join-Path $env:SOURCE_DIR "src-tauri/target/release/m3u8quicker.exe"
+          Copy-Item -LiteralPath $exe -Destination "dist-out/m3u8quicker.exe" -Force
+          Get-Item "dist-out/m3u8quicker.exe" | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: m3u8quicker-exe-${{ inputs.upstream_ref }}
+          path: dist-out/m3u8quicker.exe
+          if-no-files-found: error
