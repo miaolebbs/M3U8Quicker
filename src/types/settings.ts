@@ -12,6 +12,26 @@ export const MIN_ZOOM = 0.5; // 50%
 export const MAX_ZOOM = 2; // 200%
 export const ZOOM_STEP = 0.1;
 
+// 浏览器扩展触发深链时是否自动开始下载（默认开启，保持原有行为）
+export const AUTO_START_DOWNLOAD_STORAGE_KEY = "m3u8quicker.autoStartDownload";
+
+export function readAutoStartDownloadSetting(): boolean {
+  try {
+    const raw = localStorage.getItem(AUTO_START_DOWNLOAD_STORAGE_KEY);
+    return raw === null ? true : raw !== "false";
+  } catch {
+    return true;
+  }
+}
+
+export function writeAutoStartDownloadSetting(value: boolean): void {
+  try {
+    localStorage.setItem(AUTO_START_DOWNLOAD_STORAGE_KEY, value ? "true" : "false");
+  } catch {
+    // 存储不可用时忽略，本次会话内的内存状态仍然生效
+  }
+}
+
 export function normalizeZoom(value: number): number {
   if (!Number.isFinite(value)) return DEFAULT_ZOOM;
   const rounded = Math.round(value * 100) / 100; // 消除浮点累积误差
