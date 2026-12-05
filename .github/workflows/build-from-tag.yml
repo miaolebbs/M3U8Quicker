@@ -28,6 +28,12 @@ jobs:
           $ref = "${{ inputs.upstream_ref }}"
           $patchFile = Join-Path $env:GITHUB_WORKSPACE "${{ inputs.patch_path }}"
           if (-not (Test-Path -LiteralPath $patchFile)) { throw "patch not found: $patchFile" }
+          # Windows 上 checkout 会把文本文件转成 CRLF，补丁上下文会因此失配：先统一为 LF
+          $lfPatch = Join-Path $env:RUNNER_TEMP "apply-lf.patch"
+          $raw = [System.IO.File]::ReadAllText($patchFile)
+          $norm = $raw.Replace("`r`n", "`n")
+          [System.IO.File]::WriteAllText($lfPatch, $norm, (New-Object System.Text.UTF8Encoding($false)))
+          Write-Host ("patch bytes: repo=" + (Get-Item $patchFile).Length + " lf=" + (Get-Item $lfPatch).Length)
           $src = Join-Path $env:RUNNER_TEMP "upstream-src"
           New-Item -ItemType Directory -Force -Path $src | Out-Null
           $zip = Join-Path $env:RUNNER_TEMP "upstream.zip"
@@ -45,7 +51,7 @@ jobs:
           git config user.name "ci"
           git add -A
           git commit -qm "upstream $ref"
-          git apply --verbose --whitespace=nowarn $patchFile
+          git apply --verbose --whitespace=nowarn $lfPatch
           if ($LASTEXITCODE -ne 0) { Pop-Location; throw "git apply failed" }
           Write-Host "---- patch applied, diff stat ----"
           git --no-pager diff --stat
