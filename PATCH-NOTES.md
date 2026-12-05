@@ -186,3 +186,58 @@ export function writeAutoStartDownloadSetting(value: boolean): void {
 **验证记录**：run `47540028044`（`upstream_ref=1.3.1`）构建成功，产物 6,738,432 字节；替换后可观察到「下载设置 → 自动开始下载」开关默认开启，深链自动建任务并下载完成（788,493 字节）。
 
 **升级流程**：Actions → `build-from-tag` → Run workflow，把 `upstream_ref` 改成新 tag 即可。若上游自己已修复尾斜杠问题，先在补丁里删掉对应的 5 个 hunk（否则会冲突），再构建。
+
+---
+
+## 十一、本机一键升级脚本 `upgrade.ps1`
+
+云端构建解决了本机没有 Rust/MSVC 工具链的问题，但每次仍要手动"跑 Actions → 下载 artifact → 关进程 → 备份 → 覆盖 → 验开关"。`upgrade.ps1` 把这一串全部串成一条命令，脚本放在安装目录下，**不需要本机安装 node / rust / git**。
+
+用法：
+
+```powershell
+# 跟随最新 tag（默认行为）
+.\upgrade.ps1 -Token ghp_xxxxxxxx
+
+# 指定 tag
+.\upgrade.ps1 -Tag 1.3.2 -Token ghp_xxxxxxxx
+
+# 复用已有构建，只做"下载 + 替换 + 验收"（改脚本调试时最省时间）
+.\upgrade.ps1 -RunId 47542034374 -Token ghp_xxxxxxxx -FullTest
+
+# 换一份补丁（例如上游已修复尾斜杠、只需自动开始下载）
+.\upgrade.ps1 -Tag 1.3.2 -PatchPath patches/m3u8quicker-1.3.1-src.patch -Token ghp_xxxxxxxx
+```
+
+参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `-Tag` | `latest` | 上游 tag；解析不到 release 时回退到 tag 列表（会出现 `ffmpeg-2026-11-01` 这类非版本 tag，建议显式传 `-Tag`） |
+| `-Token` | 必填 | classic token（需要 `repo` + `workflow` 权限），脚本不落盘 |
+| `-PatchPath` | `patches/m3u8quicker-1.3.1-src.patch` | 传给 `build-from-tag` 的补丁路径 |
+| `-RunId` | `0` | 复用已有的成功构建，跳过新建 run |
+| `-InstallDir` / `-ExeName` | `G:\迅雷下载\down\M3U8Quicker` / `m3u8quicker.exe` | 安装位置 |
+| `-FullTest` | 关 | 额外做深链自动下载验收 |
+| `-SkipSmoke` | 关 | 跳过 UI 冒烟（只替换文件） |
+
+流程：预检查（目录/exe/令牌）→ 解析 tag → `workflow_dispatch` 触发 `build-from-tag` 并轮询 → 下载 artifact（走 302，用 `HttpClient` 拿 `Location` 再匿名下载）→ 关进程 → 备份 `m3u8quicker.exe.bak-<时间戳>`（只保留最近 6 个）→ 覆盖 → 启动 → UIA 打开「设置 → 下载设置」读开关状态 → 深链测试 → 清理测试任务并重启。
+
+验收记录（run `47542034374`）：
+
+```text
+[OK] 当前 exe: 6738432 字节
+[OK] 已备份: m3u8quicker.exe.bak-20261206-004659
+[OK] 「自动开始下载」开关存在，当前状态: On
+  下载目录: G:\迅雷下载
+  第 1 次未触发（应用启动后首次 URI 激活可能被系统丢弃），3 秒后重试
+[OK] 自动下载成功: 788493 字节
+[OK] 测试任务与文件已清理，应用已重启
+```
+
+### 已知限制（脚本内已规避）
+
+- **应用启动后首次 URI 激活可能被 Windows 丢掉**：刚启动（含 10 s、30 s 后）第一次打开 `m3u8quicker://` 可能毫无反应，第二次必定成功；应用已运行一段时间后连续 6 次测试 6/6 命中。属于协议激活层面的行为，与本分支补丁无关。脚本对深链测试做 3 次重试来消化它；日常使用时如果第一次点击没反应，再点一次即可。
+- **弹窗已打开时不会二次自动提交**：手动点了「新建下载」但没提交，此时再从扩展发深链，只会刷新表单不自动开始；先关掉弹窗再点扩展即可。
+- **清理只删 `UPGRADETEST*` 前缀**：测试任务名带时间戳（如 `UPGRADETEST-004659`），清理时只移除该前缀的历史记录、任务文件和下载文件，不动用户已有记录。
+- `-Tag latest` 可能解析到 `ffmpeg-*` 这类非版本 tag，正式升级请显式传 `-Tag`。
