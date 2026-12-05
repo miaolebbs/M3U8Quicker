@@ -1,5 +1,5 @@
 import { t, useTranslation } from "../i18n";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Modal, Form, Input, Button, Space, Radio, Switch, Typography, message } from "antd";
 import { FolderOpenOutlined, PictureOutlined } from "@ant-design/icons";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -35,6 +35,7 @@ interface NewDownloadModalProps {
   initialFileType?: FileType;
   initialFilename?: string;
   resetKey?: number;
+  autoSubmit?: boolean;
   onClose: () => void;
   onOpenFfmpegSettings: () => void;
   onSwitchToLiveRecord: (draft: {
@@ -53,6 +54,7 @@ export function NewDownloadModal({
   initialFileType,
   initialFilename,
   resetKey,
+  autoSubmit,
   onClose,
   onOpenFfmpegSettings,
   onSwitchToLiveRecord,
@@ -280,6 +282,24 @@ export function NewDownloadModal({
       setSubmitting(false);
     }
   };
+
+  // 自动提交必须用“最新一次渲染”的 handleSubmit：深链打开弹窗的那一帧里
+  // downloadMode 还是默认的 hls，直接闭包调用会把 mp4 当 m3u8 去解析而报错。
+  const submitRef = useRef(handleSubmit);
+  submitRef.current = handleSubmit;
+
+  const autoSubmitKeyRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isOpen || !autoSubmit) return;
+    const key = resetKey ?? 0;
+    if (autoSubmitKeyRef.current === key) return;
+    autoSubmitKeyRef.current = key;
+    const timer = setTimeout(() => {
+      void submitRef.current();
+    }, 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSubmit, isOpen, resetKey]);
 
   const handleConfirmTrackSelection = async () => {
     if (!pendingHlsParams || !hlsInspection) {
