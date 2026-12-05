@@ -35,7 +35,7 @@
 | 文件 | 变更 | 作用 |
 | --- | --- | --- |
 | `src/App.tsx` | +39 / −7 | 深链 action 统一去尾斜杠（修 Windows 丢深链）；新增"自动开始下载"状态，并用 ref 供深链闭包读取最新值 |
-| `src/components/NewDownloadModal.tsx` | +16 / −1 | 新增 `autoSubmit` 属性：弹窗打开 600 ms 后自动提交，`resetKey` 去重保证只提交一次 |
+| `src/components/NewDownloadModal.tsx` | +21 / −1 | 新增 `autoSubmit` 属性：弹窗打开后自动提交（`resetKey` 去重只提交一次，用 ref 取最新 `handleSubmit`，避免旧闭包把 mp4 按 HLS 解析） |
 | `src/components/SettingsModal.tsx` | +17 | 「下载设置」页顶部新增「自动开始下载」开关 |
 | `src/types/settings.ts` | +20 | 开关的读写（localStorage `m3u8quicker.autoStartDownload`，默认开启） |
 | `src/i18n/locales/en.json`、`zh-CN.json` | 各 +3 | 新增 3 条文案；`t()` 为强类型，缺 key 会编译失败 |
