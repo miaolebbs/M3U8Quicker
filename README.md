@@ -46,6 +46,14 @@
 
 **跟随上游升级**：Actions → `build-from-tag` → Run workflow，把 `upstream_ref` 填成新 tag（例如 `1.3.2`）即可产出带同样补丁的 exe，无需逐文件改代码。补丁只作用于 `src/` 下 6 个文件，与上游其它改动互不影响。
 
+**本机一键升级**：仓库里的 `build-from-tag` 也可以在本地一条命令跑完（构建 → 下载 → 备份 → 替换 → 开关冒烟 → 深链验收）：
+
+```powershell
+.\upgrade.ps1 -Tag 1.3.2 -Token ghp_xxxxxxxx -FullTest
+```
+
+脚本不依赖本机 node / rust / git，可复用已有构建（`-RunId`），只删自己创建的 `UPGRADETEST*` 测试记录。参数与验收日志见 [PATCH-NOTES.md](./PATCH-NOTES.md#十一本机一键升级脚本-upgradeps1)。
+
 详细根因、代码对照、实测数据（GitHub Actions run `47529113971`，66,978,180 字节 HLS 流约 23 秒下载完成）与升级回滚步骤见 **[PATCH-NOTES.md](./PATCH-NOTES.md)**。
 
 ## 功能特性
