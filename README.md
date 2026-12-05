@@ -40,8 +40,11 @@
 | `src/types/settings.ts` | +20 | 开关的读写（localStorage `m3u8quicker.autoStartDownload`，默认开启） |
 | `src/i18n/locales/en.json`、`zh-CN.json` | 各 +3 | 新增 3 条文案；`t()` 为强类型，缺 key 会编译失败 |
 | `.github/workflows/build-windows.yml` | +56（新增） | `workflow_dispatch` 手动构建 Windows 裸 exe 并上传 artifact |
+| `patches/m3u8quicker-1.3.1-src.patch`、`.github/workflows/build-from-tag.yml` | 新增 | 把改动固化成补丁；`build-from-tag` 工作流可直接对任意上游 tag 打补丁构建，升级只需改 tag |
 
 **行为差异**：浏览器扩展点下载时，官方原版在 Windows 上会因尾斜杠被静默丢弃（唤起应用但无反应）；本分支正常识别，并在开关开启时自动建任务、开始下载。开关关闭则回到官方行为（弹窗预填 + 手动点「开始下载」）；默认开启，关闭后重启仍生效。仅影响单任务深链，批量下载 / 直播录制 / 预览行为不变。
+
+**跟随上游升级**：Actions → `build-from-tag` → Run workflow，把 `upstream_ref` 填成新 tag（例如 `1.3.2`）即可产出带同样补丁的 exe，无需逐文件改代码。补丁只作用于 `src/` 下 6 个文件，与上游其它改动互不影响。
 
 详细根因、代码对照、实测数据（GitHub Actions run `47529113971`，66,978,180 字节 HLS 流约 23 秒下载完成）与升级回滚步骤见 **[PATCH-NOTES.md](./PATCH-NOTES.md)**。
 
