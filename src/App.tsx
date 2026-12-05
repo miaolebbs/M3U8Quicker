@@ -1,5 +1,5 @@
 import { t, useTranslation } from "./i18n";
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   Button,
   Layout,
@@ -71,7 +71,9 @@ import {
   DEFAULT_HISTORY_PAGE_SIZE,
   DEFAULT_ZOOM,
   normalizeZoom,
+  readAutoStartDownloadSetting,
   UPDATE_NOTIFICATIONS_STORAGE_KEY,
+  writeAutoStartDownloadSetting,
   ZOOM_STEP,
 } from "./types/settings";
 
@@ -149,6 +151,7 @@ function App({
   const [activeTool, setActiveTool] = useState<ToolAction | null>(null);
   const [toolInputPath, setToolInputPath] = useState<string | undefined>();
   const [downloadDraft, setDownloadDraft] = useState<DownloadDraft | null>(null);
+  const [autoSubmitDownload, setAutoSubmitDownload] = useState(false);
   const [batchDownloadDraft, setBatchDownloadDraft] = useState<BatchDownloadDraft | null>(null);
   const [liveRecordDraft, setLiveRecordDraft] = useState<{
     url: string;
@@ -166,6 +169,17 @@ function App({
   const showUpdateDot = updateNotificationsEnabled && updateAvailable;
   const [proxyEnabled, setProxyEnabled] = useState(false);
   const [historyPageSize, setHistoryPageSize] = useState(DEFAULT_HISTORY_PAGE_SIZE);
+  // 浏览器扩展触发的深链是否直接开始下载（可在 设置 → 下载设置 里关闭）
+  const [autoStartDownload, setAutoStartDownload] = useState<boolean>(() =>
+    readAutoStartDownloadSetting()
+  );
+  // 深链监听 effect 的依赖为空数组，闭包会捕获初始值，因此用 ref 读取最新开关状态
+  const autoStartDownloadRef = useRef(autoStartDownload);
+  autoStartDownloadRef.current = autoStartDownload;
+  const handleAutoStartDownloadChange = (value: boolean) => {
+    setAutoStartDownload(value);
+    writeAutoStartDownloadSetting(value);
+  };
   const [chromiumInstallGuide, setChromiumInstallGuide] =
     useState<ChromiumInstallGuideState | null>(null);
   const [firefoxInstallGuide, setFirefoxInstallGuide] =
@@ -308,6 +322,7 @@ function App({
           ...singleDraft,
           nonce: Date.now(),
         });
+        setAutoSubmitDownload(autoStartDownloadRef.current);
         setModalOpen(true);
         return;
       }
@@ -1008,7 +1023,11 @@ function App({
         initialFileType={downloadDraft?.fileType}
         initialFilename={downloadDraft?.filename}
         resetKey={downloadDraft?.nonce ?? 0}
-        onClose={() => setModalOpen(false)}
+        autoSubmit={autoSubmitDownload}
+        onClose={() => {
+          setAutoSubmitDownload(false);
+          setModalOpen(false);
+        }}
         onOpenFfmpegSettings={() => {
           setSettingsInitialTab("ffmpeg");
           setSettingsOpen(true);
@@ -1021,6 +1040,7 @@ function App({
         }}
         onSubmit={async (params) => {
           await addDownload(params);
+          setAutoSubmitDownload(false);
           setModalOpen(false);
         }}
       />
@@ -1033,6 +1053,8 @@ function App({
         updateNotificationsEnabled={updateNotificationsEnabled}
         onUpdateNotificationsChange={setUpdateNotificationsEnabled}
         historyPageSize={historyPageSize}
+        autoStartDownload={autoStartDownload}
+        onAutoStartDownloadChange={handleAutoStartDownloadChange}
         onClose={() => {
           setSettingsOpen(false);
           setSettingsInitialTab("general");
@@ -1629,7 +1651,9 @@ function ensureDeepLinkInit(): Promise<void> {
 function parseDownloadDraft(deepLink: string): Omit<DownloadDraft, "nonce"> | null {
   try {
     const parsed = new URL(deepLink);
-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
+    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
+      .toLowerCase()
+      .replace(/\/+$/, "");
     if (action !== "new-task") {
       return null;
     }
@@ -1656,7 +1680,9 @@ function parseNewLiveRecordDraft(
 ): { url: string; extraHeaders?: string; filename?: string } | null {
   try {
     const parsed = new URL(deepLink);
-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
+    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
+      .toLowerCase()
+      .replace(/\/+$/, "");
     if (action !== "new-live-record") {
       return null;
     }
@@ -1681,7 +1707,9 @@ function parsePreviewDraft(
 ): { url: string; extraHeaders?: string; title?: string } | null {
   try {
     const parsed = new URL(deepLink);
-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
+    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
+      .toLowerCase()
+      .replace(/\/+$/, "");
     if (action !== "preview") {
       return null;
     }
@@ -1869,7 +1897,9 @@ function formatPreviewError(error: unknown): string {
 function parseBatchTransferLink(deepLink: string): { id: string; secret: string } | null {
   try {
     const parsed = new URL(deepLink);
-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
+    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
+      .toLowerCase()
+      .replace(/\/+$/, "");
     if (parsed.protocol !== "m3u8quicker:" || action !== "batch-transfer") return null;
     const id = parsed.searchParams.get("id") || "";
     const secret = parsed.searchParams.get("secret") || "";
@@ -1884,7 +1914,9 @@ function parseBatchDownloadDraft(
 ): Omit<BatchDownloadDraft, "nonce"> | null {
   try {
     const parsed = new URL(deepLink);
-    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, "")).toLowerCase();
+    const action = (parsed.hostname || parsed.pathname.replace(/^\/+/, ""))
+      .toLowerCase()
+      .replace(/\/+$/, "");
     if (action !== "batch-download") {
       return null;
     }
