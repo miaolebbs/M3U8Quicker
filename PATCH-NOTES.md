@@ -158,3 +158,31 @@ export function writeAutoStartDownloadSetting(value: boolean): void {
 - 本项目仅为个人构建，代码风格与文案未按上游规范整理，**不建议直接向上游提 PR**；如需上游采纳，建议拆分：① 尾斜杠兼容（纯 bugfix）；② 自动开始下载（需产品决策）。
 - 自动开始依赖扩展先唤起应用；若系统未注册 `m3u8quicker://` 协议，扩展点击仍不会生效（需运行过一次安装版应用完成注册）。
 - 扩展侧若手动把深链改成三斜杠 `m3u8quicker:///new-task`，本分支与官方 1.3.1（未打补丁）行为不同：官方会失效，本分支可用。仓库内扩展源码未改动。
+
+---
+
+## 十、补丁化构建：`patches/` + `build-from-tag`（升级推荐）
+
+除了"改好的分支源码"，本仓库还提供一份标准补丁和一条按 tag 构建的工作流，方便跟随上游版本。
+
+**补丁文件**：`patches/m3u8quicker-1.3.1-src.patch`
+
+- 由 `1.3.1 → patched-1.3.1` 的 diff 生成，只包含 `src/` 下 6 个文件（App、NewDownloadModal、SettingsModal、types/settings、en.json、zh-CN.json），排除 README、文档与工作流；
+- 12,538 字节，LF 行尾，可用 `git apply -p1` 直接套到官方 1.3.1 源码上。
+
+**工作流**：`.github/workflows/build-from-tag.yml`（与 `build-windows.yml` 并存，后者用于直接构建分支）
+
+参数：
+
+| 输入 | 默认值 | 说明 |
+| --- | --- | --- |
+| `upstream_ref` | `1.3.1` | 要编译的上游 tag，升级时就填新 tag，如 `1.3.2` |
+| `patch_path` | `patches/m3u8quicker-1.3.1-src.patch` | 任意补丁路径，可为空则构建原版 |
+
+步骤：checkout 本仓库取补丁 → 下载 `codeload` 上游 tag 源码包 → `git init` 建立基线 commit → 归一化并 `git apply` → `npm ci` → `npm run build` → `tauri build --no-bundle` → 上传 `m3u8quicker-exe-<tag>` artifact。
+
+**关键坑（已内置处理）**：Windows 上 `actions/checkout` 会把文本文件（含 `.patch`）转成 CRLF，补丁从 12,538 字节变成 12,826 字节，`git apply` 的上下文随之失配。工作流里先把补丁归一化为 LF 再应用，否则会报 `patch does not apply`。
+
+**验证记录**：run `47540028044`（`upstream_ref=1.3.1`）构建成功，产物 6,738,432 字节；替换后可观察到「下载设置 → 自动开始下载」开关默认开启，深链自动建任务并下载完成（788,493 字节）。
+
+**升级流程**：Actions → `build-from-tag` → Run workflow，把 `upstream_ref` 改成新 tag 即可。若上游自己已修复尾斜杠问题，先在补丁里删掉对应的 5 个 hunk（否则会冲突），再构建。
